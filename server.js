@@ -76,7 +76,7 @@ app.post("/api/checkout",auth,async(req,res)=>{
   const amount=Number(req.body.amount), offer=offers.find(o=>o.amount===amount);
   if(!offer)return res.status(400).json({error:"This pack is unavailable."});
   try{
-    const s=await stripe.checkout.sessions.create({mode:"payment",payment_method_types:["card"],line_items:[{price_data:{currency:"eur",unit_amount:amount*100,product_data:{name:amount===20?"Pack Créateur — 20 000 pixels + 200 gommes":offer.pixels.toLocaleString("fr-FR")+" pixels + "+offer.erasers+" gommes",description:"Crédits ONE MILLION PIXELS"}},quantity:1}],success_url:BASE_URL+"/?payment=success",cancel_url:BASE_URL+"/?payment=cancelled",metadata:{userId:String(req.session.userId),pixels:String(offer.pixels),erasers:String(offer.erasers)}});
+    const s=await stripe.checkout.sessions.create({mode:"payment",payment_method_types:["card"],line_items:[{price_data:{currency:"eur",unit_amount:amount*100,product_data:{name:amount===20?"Creator Pack — 20,000 pixels + 200 erasers":offer.pixels.toLocaleString("en-US")+" pixels + "+offer.erasers+" erasers",description:"ONE MILLION PIXELS credits"}},quantity:1}],success_url:BASE_URL+"/?payment=success",cancel_url:BASE_URL+"/?payment=cancelled",metadata:{userId:String(req.session.userId),pixels:String(offer.pixels),erasers:String(offer.erasers)}});
     await pool.query("INSERT INTO payments(user_id,stripe_session_id,amount_cents,pixels_granted,erasers_granted) VALUES($1,$2,$3,$4,$5)",[req.session.userId,s.id,amount*100,offer.pixels,offer.erasers]);
     res.json({url:s.url});
   }catch(e){console.error(e);res.status(500).json({error:"Could not create the checkout session."});}
