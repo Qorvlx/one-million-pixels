@@ -10,4 +10,4 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "one-million-pixels"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "1e8da695-4495-4325-a060-c3160696ad13"
