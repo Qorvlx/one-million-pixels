@@ -1,0 +1,13 @@
+name = "one-million-pixels"
+main = "worker.js"
+compatibility_date = "2026-12-25"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "one-million-pixels"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
