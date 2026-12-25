@@ -22,7 +22,7 @@ function drawGrid(){
     if(sx>=-scale&&sy>=-scale&&sx<=canvas.width&&sy<=canvas.height){ctx.fillStyle=p.color;ctx.fillRect(sx,sy,Math.max(1,scale),Math.max(1,scale))}
   }
 }
-function scheduleLoadPixels(){clearTimeout(renderTimer);renderTimer=setTimeout(loadPixels,110)}
+function scheduleLoadPixels(){loadSequence++;clearTimeout(renderTimer);renderTimer=setTimeout(loadPixels,110)}
 async function loadPixels(){
   const sequence=++loadSequence;
   const a=world(0,0),b=world(canvas.width,canvas.height);
