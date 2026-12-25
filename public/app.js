@@ -3,7 +3,26 @@ let origin={x:499900,y:499900},scale=1,drag=null,mode="paint",user=null;
 const tile=20;
 function world(px,py){return{x:origin.x+(px-canvas.width/2)/scale,y:origin.y+(py-canvas.height/2)/scale}}
 function drawGrid(){ctx.fillStyle="#090b12";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#202438";ctx.lineWidth=1;const step=Math.max(8,Math.min(40,20*scale));for(let x=(canvas.width/2-origin.x*scale%step+step)%step;x<canvas.width;x+=step){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke()}for(let y=(canvas.height/2-origin.y*scale%step+step)%step;y<canvas.height;y+=step){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke()}}
-async function loadPixels(){drawGrid();const a=world(0,0),b=world(canvas.width,canvas.height);const x=Math.max(0,Math.floor(a.x)),y=Math.max(0,Math.floor(a.y)),size=Math.max(1,Math.min(100,Math.ceil(Math.max(b.x-a.x,b.y-a.y))));if(size>100)return;try{const r=await fetch(`/api/pixels?x=${x}&y=${y}&size=${size}`);const d=await r.json();for(const p of d.pixels){const sx=(p.x-origin.x)*scale+canvas.width/2,sy=(p.y-origin.y)*scale+canvas.height/2;ctx.fillStyle=p.color;ctx.fillRect(sx,sy,Math.max(1,scale),Math.max(1,scale))}}catch(e){msg.textContent="Impossible de charger la toile."}}
+async function loadPixels(){
+  drawGrid();
+  const a=world(0,0),b=world(canvas.width,canvas.height);
+  const minX=Math.max(0,Math.floor(a.x)),minY=Math.max(0,Math.floor(a.y));
+  const maxX=Math.min(999999,Math.ceil(b.x)),maxY=Math.min(999999,Math.ceil(b.y));
+  if((maxX-minX)*(maxY-minY)>20000){msg.textContent="Zoome davantage pour charger les pixels de cette zone.";return}
+  const jobs=[];
+  for(let ty=Math.floor(minY/100)*100;ty<=maxY;ty+=100){
+    for(let tx=Math.floor(minX/100)*100;tx<=maxX;tx+=100){
+      jobs.push(fetch(`/api/pixels?x=${tx}&y=${ty}&size=100`).then(r=>r.json()));
+    }
+  }
+  try{
+    const chunks=await Promise.all(jobs);
+    for(const chunk of chunks)for(const p of chunk.pixels||[]){
+      const sx=(p.x-origin.x)*scale+canvas.width/2,sy=(p.y-origin.y)*scale+canvas.height/2;
+      ctx.fillStyle=p.color;ctx.fillRect(sx,sy,Math.max(1,scale),Math.max(1,scale));
+    }
+  }catch(e){msg.textContent="Impossible de charger la toile."}
+}
 function pointer(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag={...pointer(e),origin:{...origin},moved:false}});
 canvas.addEventListener("pointermove",e=>{if(!drag)return;const p=pointer(e),dx=p.x-drag.x,dy=p.y-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;if(drag.moved){origin.x=drag.origin.x-dx/scale;origin.y=drag.origin.y-dy/scale;loadPixels()}});
