@@ -1,0 +1,45 @@
+const COOKIE = "__Host-omp_session";
+const SESSION_SECONDS = 60 * 60 * 24 * 7;
+const PASSWORD_ITERATIONS = 310000;
+const OFFERS = [{amount:5,pixels:1000,erasers:10},{amount:10,pixels:3000,erasers:30},{amount:20,pixels:20000,erasers:200},{amount:25,pixels:25000,erasers:250},{amount:50,pixels:58000,erasers:580},{amount:100,pixels:125000,erasers:1250},{amount:250,pixels:350000,erasers:3500}];
+
+function json(data,status=200,headers={}) { return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}}); }
+function cookieValue(request){const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\\s*)"+COOKIE+"=([^;]+)"));return m?m[1]:null}
+function cookieHeader(value,maxAge=SESSION_SECONDS){return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`}
+function randomToken(){const b=new Uint8Array(32);crypto.getRandomValues(b);return [...b].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function digest(value){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function passwordHash(password,salt){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:PASSWORD_ITERATIONS,hash:"SHA-256"},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function body(request){try{return await request.json()}catch{return null}}
+async function sessionUser(request,env){const token=cookieValue(request);if(!token)return null;const hash=await digest(token);const row=await env.DB.prepare("SELECT u.id,u.email,u.pixels_balance,u.erasers_balance FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(hash,Date.now()).first();return row||null}
+async function newSession(userId,env){const token=randomToken(),hash=await digest(token),expires=Date.now()+SESSION_SECONDS*1000;await env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(hash,userId,expires).run();return token}
+async function api(request,env){
+ const url=new URL(request.url),path=url.pathname,method=request.method;
+ if(!env.DB)return json({error:"Database D1 is not bound to this Worker."},503);
+ if(path==="/api/status"&&method==="GET")return json({canvas:{width:1000000,height:1000000},paymentsConfigured:false,platform:"cloudflare-workers-d1"});
+ if(path==="/api/offers"&&method==="GET")return json({offers:OFFERS});
+ if(path==="/api/register"&&method==="POST"){
+  const data=await body(request);if(!data)return json({error:"Requête invalide."},400);
+  const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"Adresse e-mail invalide."},400);
+  if(password.length<10||password.length>200||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password))return json({error:"Mot de passe : 10 caractères minimum, une majuscule, une minuscule, un chiffre et un caractère spécial."},400);
+  const salt=randomToken(),hash=await passwordHash(password,salt);
+  try{const result=await env.DB.prepare("INSERT INTO users(email,password_hash,password_salt) VALUES(?,?,?)").bind(email,hash,salt).run();const id=result.meta.last_row_id;const token=await newSession(id,env);const user=await env.DB.prepare("SELECT id,email,pixels_balance,erasers_balance FROM users WHERE id=?").bind(id).first();return json({user},{status:201,headers:{"Set-Cookie":cookieHeader(token)}})}catch(e){if(String(e).includes("UNIQUE"))return json({error:"Cette adresse e-mail est déjà utilisée."},409);console.error(e);return json({error:"Impossible de créer le compte. Vérifie que la base D1 est initialisée."},500)}
+ }
+ if(path==="/api/login"&&method==="POST"){
+  const data=await body(request);if(!data)return json({error:"Requête invalide."},400);const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");const row=await env.DB.prepare("SELECT id,email,password_hash,password_salt,pixels_balance,erasers_balance FROM users WHERE email=?").bind(email).first();if(!row||!(await passwordHash(password,row.password_salt)).localeCompare(row.password_hash)===0)return json({error:"Identifiants incorrects."},401);
+  const token=await newSession(row.id,env);return json({user:{id:row.id,email:row.email,pixels_balance:row.pixels_balance,erasers_balance:row.erasers_balance}},{headers:{"Set-Cookie":cookieHeader(token)}});
+ }
+ if(path==="/api/logout"&&method==="POST"){const token=cookieValue(request);if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await digest(token)).run();return json({ok:true},{headers:{"Set-Cookie":cookieHeader("",0)}})}
+ const user=await sessionUser(request,env);
+ if(path==="/api/me"&&method==="GET")return user?json({user}):json({error:"Session expirée."},401);
+ if(path==="/api/checkout"&&method==="POST")return user?json({error:"Les paiements Stripe ne sont pas encore configurés."},503):json({error:"Connecte-toi pour continuer."},401);
+ if(path==="/api/pixels"&&method==="GET"){const x=Math.max(0,Math.min(999999,Number(url.searchParams.get("x"))||0)),y=Math.max(0,Math.min(999999,Number(url.searchParams.get("y"))||0)),size=Math.max(1,Math.min(100,Number(url.searchParams.get("size"))||50));const result=await env.DB.prepare("SELECT x,y,color FROM pixels WHERE x>=? AND x<? AND y>=? AND y<? ORDER BY y,x").bind(x,x+size,y,y+size).all();return json({pixels:result.results})}
+ if(path==="/api/pixels"&&method==="POST"){
+  if(!user)return json({error:"Connecte-toi pour continuer."},401);const d=await body(request);const x=d?.x,y=d?.y,color=d?.color;if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||x<0||y<0||x>=1000000||y>=1000000||!/^#[0-9a-fA-F]{6}$/.test(color||""))return json({error:"Pixel invalide."},400);
+  const check=await env.DB.prepare("SELECT pixels_balance FROM users WHERE id=?").bind(user.id).first();if(!check||check.pixels_balance<1)return json({error:"Tu n'as plus de pixels. Recharge ton compte."},402);
+  try{const ins=await env.DB.prepare("INSERT INTO pixels(x,y,color,user_id) VALUES(?,?,?,?)").bind(x,y,color,user.id).run();if(!ins.success)return json({error:"Cette case est déjà occupée."},409);const debit=await env.DB.prepare("UPDATE users SET pixels_balance=pixels_balance-1 WHERE id=? AND pixels_balance>0").bind(user.id).run();if(!debit.meta.changes){await env.DB.prepare("DELETE FROM pixels WHERE x=? AND y=? AND user_id=?").bind(x,y,user.id).run();return json({error:"Tu n'as plus de pixels."},402)}return json({ok:true})}catch(e){if(String(e).includes("UNIQUE"))return json({error:"Cette case est déjà occupée."},409);console.error(e);return json({error:"Erreur lors du placement du pixel."},500)}
+ }
+ const erase=path.match(/^\/api\/pixels\/(\d+)\/(\d+)$/);if(erase&&method==="DELETE"){if(!user)return json({error:"Connecte-toi pour continuer."},401);const x=Number(erase[1]),y=Number(erase[2]);if(x>=1e6||y>=1e6)return json({error:"Coordonnées invalides."},400);const owned=await env.DB.prepare("SELECT 1 AS ok FROM pixels WHERE x=? AND y=? AND user_id=?").bind(x,y,user.id).first();if(!owned)return json({error:"Tu peux uniquement effacer tes propres pixels."},404);const balance=await env.DB.prepare("UPDATE users SET erasers_balance=erasers_balance-1 WHERE id=? AND erasers_balance>0").bind(user.id).run();if(!balance.meta.changes)return json({error:"Tu n'as plus de gommes."},402);await env.DB.prepare("DELETE FROM pixels WHERE x=? AND y=? AND user_id=?").bind(x,y,user.id).run();return json({ok:true})}
+ return json({error:"Route API introuvable."},404);
+}
+export default {async fetch(request,env){const url=new URL(request.url);if(url.pathname.startsWith("/api/")){try{return await api(request,env)}catch(e){console.error(e);return json({error:"Erreur serveur temporaire."},500)}}return env.ASSETS.fetch(request)}};
