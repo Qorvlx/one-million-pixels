@@ -35,3 +35,18 @@
 .legal-sections p{font-size:11px;line-height:1.9;color:#626a5e;margin:0 0 11px}
 .legal-sections strong{color:var(--ink)}
 @media(max-width:760px){.legal-document{padding:48px 21px 80px}.legal-back{margin-bottom:37px}.legal-content{grid-template-columns:1fr;gap:25px}.legal-index{position:static;display:flex;flex-wrap:wrap;gap:10px 14px;padding:13px;background:#e3e3d8}.legal-index span{width:100%}.legal-title h1{font-size:53px}}
+
+
+/* Explicit account/session state */
+.account-status{display:flex;align-items:center;gap:8px;min-width:0;margin-right:18px;padding:8px 10px;border:1px solid #c8cbbf;background:#e6e7dc;color:#5e665a;font:8px var(--mono);letter-spacing:.08em;white-space:nowrap;transition:background .2s,border-color .2s,color .2s}
+.account-status>i,.creator-session>i{flex:none;width:7px;height:7px;border-radius:50%;background:#92988b;box-shadow:0 0 0 3px #92988b1b}
+.account-status small{max-width:145px;overflow:hidden;text-overflow:ellipsis;color:#858b7f;font:8px var(--mono);letter-spacing:0}
+.account-status[data-state="signed-in"],.creator-session[data-state="signed-in"]{background:#e2edcf;border-color:#a9c77c;color:#355522}
+.account-status[data-state="signed-in"]>i,.creator-session[data-state="signed-in"]>i{background:#579b34;box-shadow:0 0 0 3px #579b3420}
+.account-status[data-state="signed-out"],.creator-session[data-state="signed-out"]{background:#e6e7dc;border-color:#c8cbbf;color:#687064}
+.account-status[data-state="unavailable"]{background:#f2e8d5;border-color:#d6bd8b;color:#77551e}
+.account-status[data-state="checking"]{opacity:.75}
+.creator-session{display:flex;align-items:center;gap:8px;flex:none;padding:9px 11px;background:#ecece3;border:1px solid #d0d2c7;color:#697166;font:8px var(--mono);letter-spacing:.08em;white-space:nowrap}
+.creator-session[data-state="unavailable"]{color:#77551e;background:#f2e8d5;border-color:#d6bd8b}
+@media(max-width:760px){.account-status{margin-right:7px;padding:7px;gap:6px;font-size:7px}.account-status small{display:none}.account-status>span{font-size:7px}.creator-session{order:3;margin-left:53px}.creator-bar .button{order:4}}
+@media(max-width:390px){.account-status{padding:6px}.account-status>span{font-size:6px}.account-button{gap:7px;padding:9px 8px}}

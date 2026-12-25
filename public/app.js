@@ -16,28 +16,50 @@ function setMode(m){mode=m;document.querySelector("#paintMode").classList.toggle
 document.querySelector("#paintMode").onclick=()=>setMode("paint");document.querySelector("#eraseMode").onclick=()=>setMode("erase");document.querySelector("#centerBtn").onclick=()=>{origin={x:500000,y:500000};scale=1;drawGrid();updateCanvasReadout();loadPixels()};
 const dialog=document.querySelector("#authDialog"),authForm=document.querySelector("#authForm"),passwordInput=document.querySelector("#authPassword"),rules=document.querySelector("#passwordRules"),authError=document.querySelector("#authError"),submitAuth=authForm.querySelector('button[type="submit"]'),switchAuth=document.querySelector("#switchAuth");let register=false;
 function openAuth(){if(!dialog.open)dialog.showModal()}
-document.querySelector("#accountBtn").onclick=()=>user?logout():openAuth();document.querySelector("#loginInline").onclick=openAuth;document.querySelector("#closeDialog").onclick=()=>dialog.close();
+document.querySelector("#accountBtn").onclick=()=>user?logout():openAuth();document.querySelector("#loginInline").onclick=()=>user?logout():openAuth();document.querySelector("#closeDialog").onclick=()=>dialog.close();
 const checks={length:v=>v.length>=10,upper:v=>/[A-Z]/.test(v),lower:v=>/[a-z]/.test(v),number:v=>/[0-9]/.test(v),special:v=>/[^A-Za-z0-9]/.test(v)};
 function renderRules(){const labels={length:"At least 10 characters",upper:"One uppercase letter",lower:"One lowercase letter",number:"One number",special:"One special character"};for(const [k,test] of Object.entries(checks)){const node=rules.querySelector('[data-rule="'+k+'"]'),ok=test(passwordInput.value);node.classList.toggle("passed",ok);node.textContent=(ok?"✓ ":"○ ")+labels[k]}}
 function toggleVisibility(input,button){const show=input.type==="password";input.type=show?"text":"password";button.textContent=show?"Hide":"Show";button.setAttribute("aria-label",show?"Hide password":"Show password")}
 function setRegister(value){register=value;document.querySelector("#authTitle").textContent=register?"Create your account.":"Welcome back.";switchAuth.textContent=register?"I already have an account":"Create an account";submitAuth.innerHTML=register?'Create account <b>↗</b>':'Sign in <b>↗</b>';rules.hidden=!register;let confirm=document.querySelector("#confirmPasswordWrap");if(register&&!confirm){confirm=document.createElement("label");confirm.className="form-label";confirm.id="confirmPasswordWrap";confirm.innerHTML='Confirm password<span class="password-field"><input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again"><button type="button" class="password-toggle" id="toggleConfirm">Show</button></span>';authForm.insertBefore(confirm,submitAuth);document.querySelector("#toggleConfirm").onclick=()=>toggleVisibility(document.querySelector("#confirmPassword"),document.querySelector("#toggleConfirm"))}else if(!register&&confirm)confirm.remove();passwordInput.autocomplete=register?"new-password":"current-password";authError.textContent="";renderRules()}
 document.querySelector("#togglePassword").onclick=()=>toggleVisibility(passwordInput,document.querySelector("#togglePassword"));passwordInput.addEventListener("input",renderRules);switchAuth.onclick=()=>setRegister(!register);
 authForm.onsubmit=async e=>{e.preventDefault();authError.textContent="";const form=new FormData(authForm),email=String(form.get("email")||"").trim(),password=passwordInput.value;if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){authError.textContent="Enter a valid email address.";return}if(register&&!Object.values(checks).every(test=>test(password))){authError.textContent="Your password does not meet all the requirements.";rules.hidden=false;return}const confirm=document.querySelector("#confirmPassword");if(register&&confirm&&confirm.value!==password){authError.textContent="Your passwords do not match.";return}submitAuth.disabled=true;try{const r=await fetch(register?"/api/register":"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({email,password})}),data=await r.json().catch(()=>({}));if(!r.ok){authError.textContent=data.error||"Something went wrong. Please try again.";return}user=data.user;dialog.close();authForm.reset();setRegister(false);const verified=await refreshMe();if(!verified)msg.textContent="Login succeeded, but the server could not verify the new session. Please retry after the latest deployment."}catch(err){authError.textContent="Could not connect. Please try again."}finally{submitAuth.disabled=false;submitAuth.innerHTML=register?'Create account <b>↗</b>':'Sign in <b>↗</b>'}};
+function updateAccountState(state,email=""){
+  const status=document.querySelector("#accountStatus");
+  const statusLabel=document.querySelector("#accountStatusLabel");
+  const statusEmail=document.querySelector("#accountStatusEmail");
+  const creator=document.querySelector("#creatorSession");
+  const creatorLabel=document.querySelector("#creatorSessionLabel");
+  const accountButton=document.querySelector("#accountBtn");
+  const inlineButton=document.querySelector("#loginInline");
+  const labels={checking:"Checking session","signed-in":"Signed in","signed-out":"Signed out",unavailable:"Status unavailable"};
+  if(status){status.dataset.state=state;statusLabel.textContent=labels[state]||"Status unknown";statusEmail.textContent=email;statusEmail.hidden=!email;statusEmail.title=email}
+  if(creator){creator.dataset.state=state;creatorLabel.textContent=state==="signed-in"?"Account active":state==="signed-out"?"Guest mode":labels[state]||"Status unknown"}
+  if(state==="signed-in"){
+    accountButton.innerHTML='Sign out <span>↗</span>';
+    inlineButton.innerHTML='Sign out <b>↗</b>';
+  }else{
+    accountButton.innerHTML='Sign in <span>↗</span>';
+    inlineButton.innerHTML='Sign in to your account <b>↗</b>';
+  }
+}
 async function refreshMe(){
+  updateAccountState("checking");
   try{
     const r=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
     if(!r.ok){
       user=null;
       document.querySelector("#balance").textContent="Sign in to see your available credits.";
-      document.querySelector("#accountBtn").innerHTML='Sign in <span>↗</span>';
+      updateAccountState("signed-out");
       return false;
     }
     const d=await r.json();user=d.user;
     document.querySelector("#balance").textContent=Number(user.pixels_balance).toLocaleString("en-US")+" pixels · "+Number(user.erasers_balance).toLocaleString("en-US")+" erasers";
-    document.querySelector("#accountBtn").innerHTML='Sign out <span>↗</span>';
+    updateAccountState("signed-in",user.email||"");
     return true;
   }catch(e){
-    user=null;document.querySelector("#balance").textContent="Account status is temporarily unavailable.";return false;
+    user=null;document.querySelector("#balance").textContent="Account status is temporarily unavailable.";
+    updateAccountState("unavailable");
+    return false;
   }
 }
 async function logout(){try{await fetch("/api/logout",{method:"POST",credentials:"same-origin"});user=null;await refreshMe();msg.textContent="You have been signed out."}catch(e){msg.textContent="Could not sign out. Please try again."}}
