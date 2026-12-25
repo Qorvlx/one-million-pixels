@@ -4,7 +4,7 @@ const PASSWORD_ITERATIONS = 310000;
 const OFFERS = [{amount:5,pixels:1000,erasers:10},{amount:10,pixels:3000,erasers:30},{amount:20,pixels:20000,erasers:200},{amount:25,pixels:25000,erasers:250},{amount:50,pixels:58000,erasers:580},{amount:100,pixels:125000,erasers:1250},{amount:250,pixels:350000,erasers:3500}];
 
 function json(data,status=200,headers={}) { return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}}); }
-function cookieValue(request){const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\\s*)"+COOKIE+"=([^;]+)"));return m?m[1]:null}
+function cookieValue(request){const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\s*)"+COOKIE+"=([^;]+)"));return m?m[1]:null}
 function cookieHeader(value,maxAge=SESSION_SECONDS){return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`}
 function randomToken(){const b=new Uint8Array(32);crypto.getRandomValues(b);return [...b].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function digest(value){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
@@ -20,7 +20,7 @@ async function api(request,env){
  if(path==="/api/register"&&method==="POST"){
   const data=await body(request);if(!data)return json({error:"Requête invalide."},400);
   const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"Adresse e-mail invalide."},400);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json({error:"Adresse e-mail invalide."},400);
   if(password.length<10||password.length>200||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password))return json({error:"Mot de passe : 10 caractères minimum, une majuscule, une minuscule, un chiffre et un caractère spécial."},400);
   const salt=randomToken(),hash=await passwordHash(password,salt);
   try{const result=await env.DB.prepare("INSERT INTO users(email,password_hash,password_salt) VALUES(?,?,?)").bind(email,hash,salt).run();const id=result.meta.last_row_id;const token=await newSession(id,env);const user=await env.DB.prepare("SELECT id,email,pixels_balance,erasers_balance FROM users WHERE id=?").bind(id).first();return json({user},201,{"Set-Cookie":cookieHeader(token)})}catch(e){if(String(e).includes("UNIQUE"))return json({error:"Cette adresse e-mail est déjà utilisée."},409);console.error(e);return json({error:"Impossible de créer le compte. Vérifie que la base D1 est initialisée."},500)}
