@@ -53,7 +53,8 @@ const auth = (req,res,next) => req.session.userId ? next() : res.status(401).jso
 app.post("/api/register", rateLimit({windowMs:3600000,limit:8}), async (req,res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10 || password.length > 200) return res.status(400).json({error:"Adresse e-mail invalide ou mot de passe trop court (10 caractères minimum)."});
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({error:"Adresse e-mail invalide."});
+  if (password.length < 10 || password.length > 200 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) return res.status(400).json({error:"Mot de passe : 10 caractères minimum, une majuscule, une minuscule, un chiffre et un caractère spécial."});
   try {
     const hash = await bcrypt.hash(password, 12);
     const r = await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email,pixels_balance,erasers_balance", [email,hash]);
